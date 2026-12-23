@@ -26,6 +26,7 @@
 	import JourneyCard from '$lib/ios/JourneyCard.svelte';
 	import FeedButton from '$lib/ios/FeedButton.svelte';
 	import EventSheet from '$lib/ios/EventSheet.svelte';
+	import VivantCard from '$lib/vivant/VivantCard.svelte';
 	import type { Parameter, ProjectItem } from '$lib/types';
 
 	const id = $derived(Number(page.params.id));
@@ -254,6 +255,9 @@
 		</a>
 		<FeedButton aquariumId={id} compact />
 	</div>
+
+	<!-- Le bac en mouvement, tel que le décrivent ses données -->
+	<VivantCard {aquarium} />
 
 	<!-- Paramètres : les valeurs en alerte prennent toute la largeur, les autres se rangent par deux -->
 	<section class="mb-8">

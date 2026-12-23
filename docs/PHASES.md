@@ -368,6 +368,18 @@ Constat : la liste des conversations et la suppression par glissement existaient
 - **Tests** : `assistant.test.ts` (repères d'heure, date de liste, propositions, texte de suppression, typographie) ; parcours Playwright « conversations retrouvées, renommées et supprimées avec leurs photos » (liste, recherche, reprise, renommage, sélection et alerte, lignes supprimées en base, suppression de la conversation affichée).
 - **Vérifié en local** (navigateur en taille iPhone, clair et sombre, contre une fausse API Claude) : envoi, flux, carte de confirmation, lecture d'historique, conversation avec deux photos, changement de conversation pendant un flux, liste, recherche, sélection multiple, alerte, fichiers du stockage local effectivement supprimés, renommage, menu d'appui long (événements simulés). **À valider sur l'iPhone** : le glissement tactile et l'appui long réels dans la feuille, le clavier et la zone sûre autour de la zone de saisie, la lisibilité des pastilles. Toujours jamais exécuté avec la vraie clé Claude.
 
+## V2, lot 16 : l'aquarium vivant
+
+Chaque bac a désormais une scène animée en plein écran (`/aquariums/[id]/vivant`), peuplée de ses vrais habitants. Rien n'est décoratif au hasard : ce qu'on voit vient des données déjà saisies. Pas de migration, pas de dépendance, aucune image téléchargée (tout est dessiné par le code).
+
+- **Accès** : carte animée « Aquarium vivant » sur l'onglet Suivi d'un bac qui a des habitants.
+- **Les habitants** (`src/lib/vivant/looks.ts`, `sprites.ts`) : le genre latin donne la silhouette, la livrée et l'allure (banc, solitaire, fond, ventouse, caché le jour…), la taille adulte donne l'échelle. À défaut de genre connu, les mots de couleur du nom, puis une forme générique. Toutes les fiches du noyau sont couvertes par un test. Au plus 24 individus dessinés par espèce, 72 en tout.
+- **L'eau dit les mesures** (`domain/vivant.ts › waterMood`) : nitrates et phosphates hauts = eau verte et algues sur la vitre ; changement d'eau ancien = voile ; ammoniac ou nitrites = poissons à la surface ; température = rythme de nage. Une mesure de plus de 45 jours est ignorée. La feuille « Lire l'eau » dit ce qu'on voit, pourquoi, et mène au paramètre. Des images, pas un diagnostic.
+- **La machine à remonter le temps** : une frise de la mise en eau à aujourd'hui, un film de 9 à 26 secondes, avec les arrivées, départs et changements d'eau en légende. Les plantes poussent, l'eau suit les mesures de l'époque (la copie locale garde 400 jours de mesures et 180 jours d'évènements).
+- **Gestes** : glisser pour déplacer la vue, toucher un habitant pour sa carte et sa fiche, toucher la vitre fait fuir les poissons proches. « Nourrir » jette des flocons **sans rien enregistrer** ; « Noter ce repas pour de vrai » l'enregistre, si le compte du jour n'y est pas. Lumière selon l'heure ou forcée, coraux fluorescents la nuit, bruit de l'eau synthétisé (coupé au départ). Les commandes s'effacent après 7 secondes, l'écran reste allumé.
+- **Moteur** (`engine.ts`) : canevas 2D, chaque espèce peinte une fois puis découpée en tranches pour nager. En pause hors écran ou appli en arrière-plan ; image fixe si les animations sont réduites ou si « Ambiance animée » est coupée (bouton lecture toujours présent). Liste accessible des habitants et description du canevas.
+- **Tests** : `vivant.test.ts`, `looks.test.ts`, et un parcours Playwright (ouverture, explication de l'eau, repas noté seulement sur demande, retour dans le temps).
+- **À valider sur l'iPhone** : fluidité et batterie, son, maintien de l'écran allumé, zones sûres en haut et en bas.
 
 ## Correctif : alerte ammoniac masquée sur un bac actif (23 décembre 2026)
 

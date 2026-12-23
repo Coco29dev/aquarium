@@ -9,7 +9,7 @@
 //   plage acceptable (3 au plus, les plus marqués d'abord), puis changements d'eau, arrivées et départs.
 // - Les bacs en projet sont ignorés.
 
-import { collectAlerts } from './drift';
+import { collectTankAlerts } from './drift';
 import { addDays, dayInParis } from './dates';
 import { parameterStability } from './stability';
 import { dueTasks } from './tasks';
@@ -76,7 +76,10 @@ export function weeklyReport(view: WeeklyView, now: number = Date.now()): Weekly
 		.filter((t) => t.count > 0);
 
 	// Valeurs hors plage (état actuel)
-	const outOfRange = collectAlerts(parameters, measurements, now)
+	const outOfRange = collectTankAlerts(
+		{ aquariums: tanks, parameters, measurements, tasks: view.tasks, completions: view.completions, events: view.events },
+		now
+	)
 		.filter((a) => a.level === 'hors_plage')
 		.map((a) => {
 			const p = parameters.find((x) => x.id === a.parameterId)!;

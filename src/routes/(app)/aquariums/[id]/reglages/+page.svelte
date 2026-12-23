@@ -7,6 +7,7 @@
 	import { WATER_TYPE_LABELS } from '$lib/types';
 	import { TANK_ICON, TANK_TONE, fmt } from '$lib/ui';
 	import Icon from '$lib/components/Icon.svelte';
+	import { hasCycled } from '$lib/domain/cycling';
 	import NavBar from '$lib/ios/NavBar.svelte';
 	import Section from '$lib/ios/Section.svelte';
 	import Row from '$lib/ios/Row.svelte';
@@ -66,6 +67,22 @@
 				}),
 			'Bac enregistré'
 		);
+	}
+
+	// --- Cyclage : un bac déclaré actif qui cycle encore peut revenir en cyclage. Seul un bac « en cyclage »
+	// a le coach et n'alerte pas sur l'ammoniac attendu. Inutile si les mesures montrent un cycle déjà bouclé.
+	const canRestartCycling = $derived(
+		aquarium != null &&
+			(aquarium.stage ?? 'actif') === 'actif' &&
+			!hasCycled(parameters, (view?.measurements ?? []).filter((m) => m.aquariumId === id))
+	);
+	async function restartCycling() {
+		const yes = await ui.confirm({
+			title: 'Repasser ce bac en cyclage ?',
+			message: 'À faire seulement s’il n’a pas encore de poissons : l’ammoniac et les nitrites ne déclencheront plus d’alerte, et le coach de cyclage les suivra.',
+			confirmLabel: 'Repasser en cyclage'
+		});
+		if (yes) await run(() => store.setStage(id, 'cyclage'), 'Bac en cyclage');
 	}
 
 	async function removeAquarium() {
@@ -240,6 +257,12 @@
 		</Row>
 	</Section>
 
+
+	{#if canRestartCycling}
+		<Section header="Cyclage" footer="Pour un bac sans poissons dont le cycle de l’azote n’est pas terminé.">
+			<Row title="Repasser en cyclage" action onclick={restartCycling} />
+		</Section>
+	{/if}
 
 	<Section header="Photo de couverture" footer="Elle s’affiche en grand en haut de la fiche du bac. Choisis-la depuis une photo du journal.">
 		{#if cover != null}

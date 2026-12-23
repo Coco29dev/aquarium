@@ -368,3 +368,10 @@ Constat : la liste des conversations et la suppression par glissement existaient
 - **Tests** : `assistant.test.ts` (repères d'heure, date de liste, propositions, texte de suppression, typographie) ; parcours Playwright « conversations retrouvées, renommées et supprimées avec leurs photos » (liste, recherche, reprise, renommage, sélection et alerte, lignes supprimées en base, suppression de la conversation affichée).
 - **Vérifié en local** (navigateur en taille iPhone, clair et sombre, contre une fausse API Claude) : envoi, flux, carte de confirmation, lecture d'historique, conversation avec deux photos, changement de conversation pendant un flux, liste, recherche, sélection multiple, alerte, fichiers du stockage local effectivement supprimés, renommage, menu d'appui long (événements simulés). **À valider sur l'iPhone** : le glissement tactile et l'appui long réels dans la feuille, le clavier et la zone sûre autour de la zone de saisie, la lisibilité des pastilles. Toujours jamais exécuté avec la vraie clé Claude.
 
+
+## Correctif : alerte ammoniac masquée sur un bac actif (23 décembre 2026)
+
+- **Le bug** : le cyclage était déduit des seules mesures, sans regarder l'étape du bac. Un bac actif dont le passé ne contenait que des zéros (ou aucune mesure) était traité comme un cyclage qui démarre : un ammoniac à 2 mg/L n'alertait pas (ni accueil, ni rappel push), et la carte du bac affichait « En cyclage ».
+- **La règle désormais** : un bac n'est en cyclage que s'il est **déclaré** « en cyclage » et jamais encore prêt (`domain/cycling.ts › isCycling`). Partout ailleurs, l'ammoniac et les nitrites hors plage alertent. Alertes, prévisions, cartes, coach et bilan suivent la même règle.
+- **Bilan et notification du dimanche** : ils ne comptent plus « hors plage » l'ammoniac et les nitrites attendus d'un bac en cyclage (même chiffre que l'accueil).
+- **Réglages d'un bac actif** : « Repasser en cyclage », tant que ses mesures ne montrent pas un cycle déjà bouclé.

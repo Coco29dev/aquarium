@@ -1,5 +1,5 @@
 import { DAY_MS } from './dates';
-import type { Measurement, Parameter } from '../types';
+import type { Aquarium, Measurement, Parameter } from '../types';
 
 export type CyclingStage = 'aucune_mesure' | 'demarrage' | 'pic_nitrites' | 'finalisation' | 'pret';
 
@@ -141,4 +141,31 @@ export function hasCycled(parameters: Parameter[], measurements: Measurement[]):
 		);
 		return status?.ready === true;
 	});
+}
+
+/**
+ * Vrai si le bac est en cours de cyclage : déclaré « en cyclage » et jamais encore « prêt ».
+ * L'étape déclarée fait foi. Les mesures seules ne suffisent pas : un bac mûr sans passé d'ammoniaque
+ * (que des zéros) ressemble, le jour d'un pic mortel, à un cyclage qui démarre, et l'alerte se tairait.
+ */
+export function isCycling(aquarium: Pick<Aquarium, 'stage'>, parameters: Parameter[], measurements: Measurement[]): boolean {
+	return aquarium.stage === 'cyclage' && !hasCycled(parameters, measurements);
+}
+
+/** Identifiants des bacs en cours de cyclage (voir isCycling). */
+export function cyclingTankIds(
+	aquariums: Pick<Aquarium, 'id' | 'stage'>[],
+	parameters: Parameter[],
+	measurements: Measurement[]
+): Set<number> {
+	const ids = aquariums
+		.filter((a) =>
+			isCycling(
+				a,
+				parameters.filter((p) => p.aquariumId === a.id),
+				measurements.filter((m) => m.aquariumId === a.id)
+			)
+		)
+		.map((a) => a.id);
+	return new Set(ids);
 }

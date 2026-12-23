@@ -39,4 +39,22 @@ describe('étapes d’un bac', () => {
 		const h = tankHealth(view([a]), a, Date.parse('2026-10-30T10:00:00Z'));
 		expect(h.level).toBe('cycle');
 	});
+
+	const nitrogen = ['nh3', 'no2'].map((key, i) => ({
+		id: i + 1, aquariumId: 1, key, name: key, unit: 'mg/L', min: 0, max: 0.1, driftPerWeek: null, decimals: 2, step: 0.05, position: i
+	}));
+	const reading = (parameterId: number, value: number, day: string) => ({ parameterId, aquariumId: 1, value, measuredAt: `${day}T10:00:00Z` });
+	const NOW = Date.parse('2026-10-30T10:00:00Z');
+
+	it('un bac actif avec de l’ammoniac est en alerte, jamais « en cyclage »', () => {
+		const a = base({});
+		const h = tankHealth({ ...view([a]), parameters: nitrogen, measurements: [reading(1, 2, '2026-10-30'), reading(2, 0, '2026-10-30')] }, a, NOW);
+		expect(h).toMatchObject({ level: 'bad', label: '1 valeur hors plage', coach: null });
+	});
+	it('un bac en cyclage garde son coach et ne crie pas sur l’ammoniac attendu', () => {
+		const a = base({ stage: 'cyclage' });
+		const h = tankHealth({ ...view([a]), parameters: nitrogen, measurements: [reading(1, 2, '2026-10-30'), reading(2, 0, '2026-10-30')] }, a, NOW);
+		expect(h).toMatchObject({ level: 'cycle', alerts: [] });
+		expect(h.coach?.stage).toBe('demarrage');
+	});
 });

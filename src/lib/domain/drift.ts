@@ -1,6 +1,6 @@
 import { DAY_MS } from './dates';
-import { cyclingForAquarium, hasCycled } from './cycling';
-import type { AquariumEvent, Completion, Measurement, Parameter, Task } from '../types';
+import { cyclingTankIds } from './cycling';
+import type { Aquarium, AquariumEvent, Completion, Measurement, Parameter, Task } from '../types';
 
 export type AlertLevel = 'hors_plage' | 'derive';
 
@@ -163,21 +163,13 @@ export function lastWaterChanges(tasks: Task[], completions: Completion[], event
  * cyclage d'un bac, l'ammoniac et les nitrites hors plage sont attendus (le coach en parle déjà).
  */
 export function collectTankAlerts(
-	data: { parameters: Parameter[]; measurements: Measurement[]; tasks: Task[]; completions?: Completion[]; events?: AquariumEvent[] },
+	data: { aquariums: Pick<Aquarium, 'id' | 'stage'>[]; parameters: Parameter[]; measurements: Measurement[]; tasks: Task[]; completions?: Completion[]; events?: AquariumEvent[] },
 	now = Date.now()
 ): DriftAlert[] {
 	const changes = lastWaterChanges(data.tasks, data.completions ?? [], data.events ?? []);
 	const alerts = collectAlerts(data.parameters, data.measurements, now, (id) => changes.get(id));
 
-	const cycling = new Set<number>();
-	for (const aquariumId of new Set(data.parameters.map((p) => p.aquariumId))) {
-		const parameters = data.parameters.filter((p) => p.aquariumId === aquariumId);
-		const measurements = data.measurements.filter((m) => m.aquariumId === aquariumId);
-		const status = cyclingForAquarium(parameters, measurements);
-		if (status && status.stage !== 'pret' && status.stage !== 'aucune_mesure' && !hasCycled(parameters, measurements)) {
-			cycling.add(aquariumId);
-		}
-	}
+	const cycling = cyclingTankIds(data.aquariums, data.parameters, data.measurements);
 	const keyOf = new Map(data.parameters.map((p) => [p.id, p.key]));
 	return alerts.filter((a) => !(cycling.has(a.aquariumId) && ['nh3', 'no2'].includes(keyOf.get(a.parameterId) ?? '')));
 }

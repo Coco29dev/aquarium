@@ -58,7 +58,7 @@ describe('prévisions d’un bac', () => {
 			m(1, 20, 5), m(1, 24, 3), m(1, 28, 1), m(1, 30, 0),
 			m(2, 8, 6), m(2, 7, 4), m(2, 6, 2), m(2, 5, 0)
 		];
-		const list = collectForecasts({ parameters, measurements, tasks: [task] }, NOW);
+		const list = collectForecasts({ aquariums: [{ id: 1, stage: 'cyclage' }], parameters, measurements, tasks: [task] }, NOW);
 		expect(list.map((f) => f.parameterId)).toEqual([2, 1]);
 	});
 });

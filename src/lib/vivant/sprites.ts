@@ -1134,12 +1134,24 @@ export function imageSprite(image: HTMLImageElement, look: Look, size: number, d
 	const { canvas, ctx } = makeCanvas(w, h, dpr);
 	ctx.imageSmoothingQuality = 'high';
 	// Alterner le port des touffes sans déplacer le pied.
-	if (plant && index % 2) {
+	const fixed = plant || look.group === 'corail';
+	if (fixed && index % 2) {
 		ctx.translate(w, 0);
 		ctx.scale(-1, 1);
 	}
 	ctx.drawImage(image, 0, 0, w, h);
-	return { canvas, w, h, ax: w / 2, ay: h * (plant ? 0.96 : 0.5) };
+	if (fixed) {
+		// Ombre sous le feuillage et les colonies, fondue dans leur propre silhouette.
+		ctx.globalCompositeOperation = 'source-atop';
+		const shade = ctx.createLinearGradient(0, 0, 0, h);
+		shade.addColorStop(0, 'rgba(0,50,59,0.04)');
+		shade.addColorStop(0.65, 'rgba(0,39,50,0.14)');
+		shade.addColorStop(1, 'rgba(2,21,28,0.5)');
+		ctx.fillStyle = shade;
+		ctx.fillRect(0, 0, w, h);
+	}
+	const anchor = look.form === 'flottante' ? 0.12 : fixed ? 0.94 : 0.5;
+	return { canvas, w, h, ax: w / 2, ay: h * anchor };
 }
 
 /** `size` : longueur d'un animal, largeur d'un corail, hauteur d'une plante, en px d'écran. */

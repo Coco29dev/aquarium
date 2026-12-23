@@ -2,7 +2,8 @@
 // fois, puis à chaque image la lumière, les plantes qui ondulent, les animaux qui nagent et l'état de l'eau.
 // Le moteur ne connaît ni l'appli ni ses données : on lui donne des habitants, une eau, une heure.
 
-import { behaviourOf, isNocturnal, isSalt, lookOf, screenLength, sizeCm, type Behaviour, type Look, type SpeciesInput } from './looks';
+import { arrange, background, HORIZON, sceneryTexture } from './decor';
+import { behaviourOf, latinOf, isNocturnal, isSalt, lookOf, screenLength, sizeCm, type Behaviour, type Look, type SpeciesInput } from './looks';
 import { alpha, imageSprite, makeCanvas, makeSprite, PLANT_SIZE, rng, swimStyle, type Rng, type Sprite } from './sprites';
 import type { WaterType, Zone } from '$lib/types';
 
@@ -65,8 +66,6 @@ interface Thing {
 	zone: Zone;
 	nocturnal: boolean;
 	index: number;
-	/** Point d'attache d'un corail ou d'une plante. */
-	anchored: boolean;
 	/** Escargot collé à la vitre du fond : angle, sinon null (au sol). */
 	glass: number | null;
 	random: Rng;
@@ -136,10 +135,11 @@ export class VivantEngine {
 	#cam = 0;
 	#camTarget = 0;
 	#static: HTMLCanvasElement | null = null;
+	#backdrop = new Image();
+	get #mirror() { return this.#o.seed % 2 === 0; }
 	#glass: HTMLCanvasElement | null = null;
 	#ray: HTMLCanvasElement | null = null;
 	#pattern: CanvasPattern | null = null;
-	#anchors: { x: number; y: number; z: number }[] = [];
 	#things: Thing[] = [];
 	#residents: SceneResident[] = [];
 	#sprites = new Map<string, Sprite>();
@@ -165,6 +165,12 @@ export class VivantEngine {
 		this.#o = { insetTop: 0, insetBottom: 0, mini: false, ...options };
 		this.#maxDpr = options.mini ? 1.5 : 2;
 		this.#random = rng(options.seed + 991);
+		this.#backdrop.onload = () => {
+			if (!this.#static) return;
+			this.#paintBackdrop();
+			if (!this.running) this.still();
+		};
+		this.#backdrop.src = background(isSalt(options.waterType));
 		this.resize();
 	}
 
@@ -224,6 +230,7 @@ export class VivantEngine {
 
 	destroy() {
 		this.stop();
+		this.#backdrop.onload = null;
 		this.#sprites.clear();
 		this.#things = [];
 		this.#static = this.#glass = this.#ray = null;
@@ -297,7 +304,7 @@ export class VivantEngine {
 	// --- Géométrie -------------------------------------------------------------------------------------
 
 	get #column() {
-		return this.#floorTop - this.#o.insetTop;
+		return Math.max(1, this.#floorTop - this.#o.insetTop);
 	}
 	get #floorTop() {
 		return this.#h - this.#o.insetBottom - this.#floorDepth;
@@ -397,9 +404,33 @@ export class VivantEngine {
 				ctx.stroke();
 			}
 			if (depth > 0 && (i === 5 || i === 9)) this.#wood(ctx, nx, ny, aa + (i === 5 ? -0.75 : 0.7) + (random() - 0.5) * 0.3, len * 0.52, ww * 0.62, depth - 1, random);
-			if (depth > 1 && i % 4 === 0) this.#anchors.push({ x: nx, y: ny - ww * 0.35, z: 0.42 });
 			[px, py] = [nx, ny];
 		}
+	}
+
+	// Le décor et les points d'attache partagent la même projection. Prolonger
+	// uniquement le sable sous les commandes laisse les rochers à leur hauteur.
+	#paintBackdrop() {
+		const ctx = this.#static!.getContext('2d')!;
+		const img = this.#backdrop;
+		const cut = Math.round(img.naturalHeight * HORIZON);
+		const top = this.#o.insetTop;
+		const floor = this.#floorTop;
+		const w = this.#worldW;
+		ctx.save();
+		if (this.#mirror) {
+			ctx.translate(w, 0);
+			ctx.scale(-1, 1);
+		}
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(img, 0, 0, img.naturalWidth, cut, 0, top - 4, w, this.#column + 4);
+		ctx.drawImage(img, 0, cut, img.naturalWidth, img.naturalHeight - cut, 0, floor - 0.5, w, this.#h - floor + 1);
+		const shade = ctx.createLinearGradient(0, floor, 0, this.#h);
+		shade.addColorStop(0, 'rgba(0,22,29,0)');
+		shade.addColorStop(1, 'rgba(0,22,29,0.42)');
+		ctx.fillStyle = shade;
+		ctx.fillRect(0, floor, w, this.#h - floor);
+		ctx.restore();
 	}
 
 	#paintStatic() {
@@ -412,7 +443,6 @@ export class VivantEngine {
 		const column = this.#column;
 		const random = rng(seed + 13);
 		const { canvas, ctx } = makeCanvas(W, H, this.#dpr);
-		this.#anchors = [];
 
 		const g = ctx.createLinearGradient(0, top, 0, H);
 		g.addColorStop(0, palette.sky[0]);
@@ -463,11 +493,6 @@ export class VivantEngine {
 				const size = (0.12 + random() * 0.09) * Math.min(W, 620);
 				this.#rock(ctx, x, floor + 10 - height * (1 - f) * 0.86, size, size * (0.5 + random() * 0.22), random, palette.rock, floor + 6 + f * 6);
 			}
-			for (let i = 0; i < 16; i++) {
-				const x = W * (0.05 + ((i * 0.618034) % 1) * 0.9);
-				this.#anchors.push({ x, y: floor + 6 - mound(x) * (0.55 + random() * 0.42), z: 0.32 + random() * 0.3 });
-			}
-			this.#anchors.sort((a, b) => a.y - b.y);
 		} else {
 			this.#wood(ctx, W * (seed % 2 ? 0.2 : 0.78), floor + 16, seed % 2 ? -0.85 : -2.3, Math.min(W * 0.5, column * 0.62), Math.min(30, column * 0.055), 2, random);
 			for (let i = 0; i < 6; i++) {
@@ -476,10 +501,10 @@ export class VivantEngine {
 				const h = w * (0.42 + random() * 0.26);
 				const y = floor + 12 + random() * 12;
 				this.#rock(ctx, x, y, w, h, random, palette.rock);
-				this.#anchors.push({ x, y: y - h * 0.82, z: 0.46 });
 			}
 		}
 		this.#static = canvas;
+		if (this.#backdrop.naturalWidth) this.#paintBackdrop();
 
 		// Rayon de lumière : un seul, réutilisé. Trapèzes emboîtés pour des bords doux (Safari n'a pas ctx.filter).
 		const ray = makeCanvas(90, 300, 1);
@@ -546,11 +571,11 @@ export class VivantEngine {
 		}
 		const share = total > MAX_TOTAL ? MAX_TOTAL / total : 1;
 		const wanted = new Set<string>();
-		let slot = 0;
-		let coralSlot = 0;
+
 		for (const r of [...this.#residents].sort((a, b) => a.id - b.id)) {
 			const look = lookOf(r.input);
 			const form = look.form;
+			look.texture ??= sceneryTexture(look, latinOf(r.input));
 			const fixed = look.group === 'plante' || look.group === 'corail';
 			const n = fixed ? counts.get(r.id)! : Math.max(1, Math.round(counts.get(r.id)! * share));
 			// Invalider tout le banc une seule fois, avant de lancer les nouveaux chargements.
@@ -562,21 +587,29 @@ export class VivantEngine {
 				const key = `${r.id}:${i}`;
 				wanted.add(key);
 				const existing = this.#things.find((t) => t.key === key);
-				const mySlot = look.group === 'plante' ? slot++ : look.group === 'corail' ? coralSlot++ : 0;
 				if (existing) {
 					existing.leaving = false;
 					existing.scale = r.growth;
 					continue;
 				}
-				this.#things.push(this.#spawn(r, look, form, i, key, mySlot, reset));
+				this.#things.push(this.#spawn(r, look, form, i, key, reset));
 			}
 		}
 		for (const t of this.#things) if (!wanted.has(t.key)) t.leaving = true;
+		const fixed = this.#things.filter((t) => !t.leaving && (t.mode === 'fixe' || t.mode === 'flotte'));
+		const plan = arrange(fixed, this.#worldW, this.#o.insetTop, this.#column, this.#floorDepth, isSalt(this.#o.waterType), this.#mirror);
+		for (const t of fixed) {
+			const site = plan.get(t.key)!;
+			t.x = site.x;
+			t.y = site.y;
+			t.z = site.z;
+			t.scale *= site.fit;
+		}
 		this.#things.sort((a, b) => a.z - b.z);
 		if (!this.running) this.still();
 	}
 
-	#spawn(r: SceneResident, look: Look, form: Look['form'], index: number, key: string, slot: number, settled: boolean): Thing {
+	#spawn(r: SceneResident, look: Look, form: Look['form'], index: number, key: string, settled: boolean): Thing {
 		const random = rng(r.id * 131 + index * 17 + 3);
 		const mode = behaviourOf(r.input, form);
 		const cm = sizeCm(r.input, form);
@@ -615,59 +648,73 @@ export class VivantEngine {
 		}
 
 		let z = 0.2 + random() * 0.75;
-		let x = this.#worldW * (0.08 + random() * 0.84);
+		const x = this.#worldW * (0.08 + random() * 0.84);
 		let y = 0;
-		let anchored = false;
 		let glass: number | null = null;
-		if (look.group === 'plante') {
-			// Les hautes derrière, les basses devant, réparties sans se superposer (nombre d'or).
-			const low = ['gazon', 'boule', 'mousse', 'anubias'].includes(form);
-			z = low ? 0.5 + random() * 0.4 : 0.05 + random() * 0.38;
-			x = this.#worldW * (0.05 + (((slot + 0.5) * 0.618034 + 0.12) % 1) * 0.9);
-			y = this.#floorY(z);
-			if (['anubias', 'fougere', 'mousse'].includes(form) && this.#anchors.length && slot % 2 === 0) {
-				const a = this.#anchors[(slot * 3 + r.id) % this.#anchors.length];
-				[x, y, z] = [a.x, a.y + 5, a.z];
-				anchored = true;
-			}
-			if (form === 'flottante') {
-				y = this.#o.insetTop + 2;
-				z = 0.3 + random() * 0.5;
-			}
-		} else if (look.group === 'corail' && this.#anchors.length) {
-			const a = this.#anchors[(slot * 5 + 2) % this.#anchors.length];
-			[x, y, z] = [a.x + (random() - 0.5) * 16, a.y + 5, a.z];
-			anchored = true;
-		} else if (look.group === 'invertebre' || look.group === 'corail') {
+		if (look.group === 'invertebre') {
 			y = this.#floorY(z);
 			if (form === 'escargot' && random() < 0.5) {
 				glass = random() * TAU;
 				z = 0.1;
 				y = this.#o.insetTop + this.#column * (0.2 + random() * 0.6);
 			}
-			if (['benitier', 'ver', 'etoile'].includes(form) && this.#anchors.length) {
-				const a = this.#anchors[(r.id * 3 + index * 2) % this.#anchors.length];
-				[x, y, z] = [a.x, a.y + 4, a.z];
-				anchored = true;
-			}
 		}
 		const t: Thing = {
 			key, resident: r.id, look, mode, sprite, len, x, y, z, yaw: random() > 0.5 ? 0 : Math.PI, facing: 1, pitch: 0, vy: 0, speed: 0, phase: random() * TAU,
 			tx: x, ty: y, tz: z, wait: random() * 3, flee: 0, show: settled ? 1 : 0, leaving: false, scale: look.group === 'plante' ? r.growth : 1,
-			zone: r.input.zone ?? 'tous', nocturnal: isNocturnal(form), index, anchored, glass, random, full, sig: sigOf(r)
+			zone: r.input.zone ?? 'tous', nocturnal: isNocturnal(form), index, glass, random, full, sig: sigOf(r)
 		};
 		t.facing = t.yaw ? -1 : 1;
 		if (look.group === 'poisson') {
 			if (mode === 'banc') {
 				const s = this.#school(t);
-				t.x = clamp(s.x + (random() - 0.5) * 120, 20, this.#worldW - 20);
-				t.y = this.#clampY(t, s.y + (random() - 0.5) * 60);
+				t.x = s.x;
+				t.y = s.y;
+				t.facing = s.dir;
+				t.yaw = s.dir === 1 ? 0 : Math.PI;
 			} else if (mode === 'fond' || mode === 'colle') t.y = this.#rest(t);
 			else t.y = this.#clampY(t, this.#o.insetTop + random() * this.#column);
+			this.#spaceFish(t);
 			t.tx = t.x;
 			t.ty = t.y;
 		}
 		return t;
+	}
+
+	/** Au repos aussi, les poissons doivent rester lisibles. Chercher une place
+	 * libre en spirale autour du banc ou de la position de départ. */
+	#spaceFish(t: Thing) {
+		const bottom = t.mode === 'colle' || t.mode === 'fond';
+		const len = t.len * this.#depth(t.z);
+		const start = this.#sx(t.x, t.z);
+		const margin = Math.min(this.#w * 0.25, len * 0.54);
+		let best = Infinity;
+		let x = t.x;
+		let y = t.y;
+		for (let i = 0; i < 48; i++) {
+			const a = i * 2.4 + t.phase;
+			const r = Math.sqrt(i) * Math.max(19, len * 0.74);
+			const px = clamp(start + r * Math.cos(a), margin, this.#w - margin);
+			const py = bottom ? t.y : this.#clampY(t, t.y + r * Math.sin(a) * 0.53);
+			let score = i * 0.001;
+			for (const other of this.#things) {
+				if (!this.#swims(other)) continue;
+				const dx = Math.abs(px - this.#sx(other.x, other.z));
+				const gap = (len + other.len * this.#depth(other.z)) * 0.53;
+				if (dx >= gap) continue;
+				const dy = Math.abs(py - other.y);
+				const tall = t.look.form === 'scalaire' || other.look.form === 'scalaire';
+				score += (1 - dx / gap) * Math.max(0, 1 - dy / (gap * (tall ? 0.86 : 0.52)));
+			}
+			if (score < best) {
+				best = score;
+				x = px + t.x - start;
+				y = py;
+			}
+			if (score <= i * 0.001) break;
+		}
+		t.x = x;
+		t.y = y;
 	}
 
 	/** Hauteur d'un poisson posé au fond. */
@@ -696,7 +743,7 @@ export class VivantEngine {
 		const home = this.#home(t);
 		if (home) {
 			t.tx = clamp(home.x + (r() - 0.5) * 120, t.len / 2, this.#worldW - t.len / 2);
-			t.ty = home.y - home.full * (0.5 + r() * 0.8);
+			t.ty = home.y - home.full * home.scale * (0.5 + r() * 0.8);
 			t.wait = 0.4 + r() * 1.6;
 			return;
 		}
@@ -749,13 +796,17 @@ export class VivantEngine {
 		this.#lightShown = this.#lightShown == null ? this.#light : lerp(this.#lightShown, this.#light, k);
 		this.#cam = lerp(this.#cam, this.#camTarget, 1 - Math.exp(-dt * 12));
 
-		for (const s of this.#schools.values()) {
+		for (const [resident, s] of this.#schools) {
 			const dx = s.tx - s.x;
 			const dy = s.ty - s.y;
 			const d = Math.hypot(dx, dy);
 			if (d < 14) {
 				s.tx = this.#worldW * (0.12 + this.#random() * 0.76);
-				s.ty = s.y + (this.#random() - 0.5) * this.#column * 0.4;
+				// Garder de la place au-dessus et au-dessous du centre du banc.
+				const member = this.#things.find((t) => t.resident === resident);
+				if (!member) continue;
+				const [a, b] = this.#band(member);
+				s.ty = this.#o.insetTop + lerp(a, b, 0.28 + this.#random() * 0.44) * this.#column;
 			}
 			const v = 24 * this.#shown.tempo * lerp(0.35, 1, this.#lightShown);
 			s.x += (dx / (d || 1)) * v * dt;
@@ -850,7 +901,7 @@ export class VivantEngine {
 		} else if (t.mode === 'banc') {
 			const s = this.#school(t);
 			const spread = Math.max(34, t.len * 1.15) * Math.sqrt(1 + (this.#residentCount(t.resident) - 1) * 0.5);
-			const a = t.index * 2.39996 + Math.sin(this.#t * 0.13 + t.phase) * 0.8;
+			const a = t.index * 2.39996 + Math.sin(this.#t * 0.13 + t.index) * 0.16;
 			const rad = Math.sqrt((t.index + 0.5) / Math.max(1, this.#residentCount(t.resident))) * spread;
 			gx = clamp(s.x + Math.cos(a) * rad * 1.35 + s.dir * 26, t.len / 2, this.#worldW - t.len / 2);
 			gy = this.#clampY(t, s.y + Math.sin(a) * rad * 0.62);
@@ -877,7 +928,22 @@ export class VivantEngine {
 
 		const grounded = (t.mode === 'fond' || t.mode === 'colle') && !food && t.flee <= 0 && this.#shown.distress < 0.4;
 		const wantY = grounded ? this.#rest(t) - (pace > 0.5 && t.mode === 'fond' ? 5 + Math.abs(Math.sin(this.#t * 1.4 + t.phase)) * 9 : 0) : this.#shown.distress >= 0.4 && t.mode !== 'banc' && !food ? this.#clampY(t, gy) : gy;
-		const vyWant = clamp((wantY - t.y) * 1.3, -t.speed * 1.1 - 8, t.speed * 1.1 + 8);
+		// Dévier doucement lorsque deux trajectoires se rejoignent dans le même plan.
+		let avoid = 0;
+		if (!grounded && !food && t.flee <= 0) {
+			for (const o of this.#things) {
+				if (o === t || !this.#swims(o) || Math.abs(o.z - t.z) > 0.48) continue;
+				const gap = (o.len + t.len) * 0.5;
+				const dx = Math.abs(o.x - t.x);
+				const dy = t.y - o.y;
+				if (dx < gap && Math.abs(dy) < gap * 0.48) {
+					const direction = Math.sign(dy) || (t.phase > o.phase ? 1 : -1);
+					avoid += direction * (gap * 0.48 - Math.abs(dy)) * (1 - dx / gap) * 2;
+				}
+			}
+		}
+		const targetY = avoid ? this.#clampY(t, wantY + clamp(avoid, -t.len, t.len)) : wantY;
+		const vyWant = clamp((targetY - t.y) * 1.3, -t.speed * 1.1 - 8, t.speed * 1.1 + 8);
 		t.vy = lerp(t.vy, vyWant, 1 - Math.exp(-dt * 3));
 		t.x = clamp(t.x + Math.cos(t.yaw) * t.speed * dt, t.len * 0.3, this.#worldW - t.len * 0.3);
 		t.y += t.vy * dt + Math.sin(this.#t * 1.1 + t.phase) * (grounded ? 0 : 1.6) * dt;
@@ -930,15 +996,16 @@ export class VivantEngine {
 		ctx.restore();
 	}
 
-	#drawRooted(t: Thing, glow = false) {
+	#drawRooted(t: Thing, glow = 0) {
 		const ctx = this.#ctx;
-		const s = this.#depth(t.anchored ? 0.6 : t.z) * t.scale * (0.6 + 0.4 * t.show);
+		const s = this.#depth(t.z) * t.scale * (0.6 + 0.4 * t.show);
 		const { canvas, w, h, ax, ay } = t.sprite;
 		const hanging = t.look.form === 'flottante';
 		const stiff = ['branchu', 'cerveau', 'plateau', 'champignon', 'boule', 'gorgone'].includes(t.look.form);
 		const soft = t.look.group === 'corail' ? 0.05 : ['gazon', 'mousse', 'anubias'].includes(t.look.form) ? 0.03 : 0.075;
 		ctx.save();
-		ctx.globalAlpha = t.show;
+		if (glow) ctx.globalCompositeOperation = 'screen';
+		ctx.globalAlpha = t.show * (glow || 1);
 		ctx.translate(this.#sx(t.x, t.z), t.y + (hanging ? Math.sin(this.#t * 1.1 + t.phase) * 2 : 0));
 		ctx.scale(s, s);
 		if (stiff) ctx.drawImage(canvas, -ax, -ay, w, h);
@@ -964,7 +1031,7 @@ export class VivantEngine {
 
 	#drawCrawler(t: Thing) {
 		const ctx = this.#ctx;
-		const s = this.#depth(t.z) * (0.35 + 0.65 * t.show);
+		const s = this.#depth(t.z) * t.scale * (0.35 + 0.65 * t.show);
 		const { canvas, w, h, ax, ay } = t.sprite;
 		ctx.save();
 		ctx.globalAlpha = t.show;
@@ -978,12 +1045,27 @@ export class VivantEngine {
 	}
 
 	#shadow(t: Thing) {
-		if (t.anchored || t.glass != null || t.look.form === 'flottante') return;
+		if (t.glass != null || t.look.form === 'flottante') return;
 		const ctx = this.#ctx;
-		const floor = this.#floorY(t.z);
+		const fixed = t.look.group === 'plante' || t.look.group === 'corail';
+		const floor = t.mode === 'fixe' ? t.y : this.#floorY(t.z);
 		const near = t.look.group === 'poisson' ? clamp(1 - (floor - t.y) / 170) : 1;
 		if (near <= 0.02) return;
-		const wide = t.look.group === 'plante' ? t.sprite.w * 0.2 : t.len * 0.4;
+		const wide = fixed ? t.sprite.w * (t.look.form === 'ruban' ? 0.18 : 0.37) : t.len * 0.4;
+		if (fixed) {
+			const r = wide * this.#depth(t.z) * t.scale;
+			ctx.save();
+			ctx.translate(this.#sx(t.x, t.z), floor);
+			ctx.scale(r, Math.max(2, r * 0.25));
+			const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+			shade.addColorStop(0, 'rgba(3,14,18,0.66)');
+			shade.addColorStop(1, 'rgba(3,14,18,0)');
+			ctx.globalAlpha = t.show;
+			ctx.fillStyle = shade;
+			ctx.fillRect(-1, -1, 2, 2);
+			ctx.restore();
+			return;
+		}
 		ctx.fillStyle = `rgb(0 10 14 / ${0.26 * near * t.show * (0.4 + 0.6 * (this.#lightShown ?? 1))})`;
 		ctx.beginPath();
 		ctx.ellipse(this.#sx(t.x, t.z), floor + 1, wide * this.#depth(t.z) * t.scale, 3.4 + 2 * t.z, 0, 0, TAU);
@@ -1015,7 +1097,7 @@ export class VivantEngine {
 				ctx.rect(0, floor + 15, W, H - floor);
 				ctx.clip();
 				ctx.globalCompositeOperation = 'overlay';
-				ctx.globalAlpha = 0.5 * light * (1 - veil * 0.6);
+				ctx.globalAlpha = (this.#backdrop.naturalWidth ? 0.15 : 0.5) * light * (1 - veil * 0.6);
 				ctx.fillStyle = this.#pattern;
 				for (const [vx, vy, k] of [[11, 4, 1.25], [-8, 6, 0.9]]) {
 					this.#pattern.setTransform(new DOMMatrix([k, 0, 0, k * 0.42, -this.#cam + t * vx, floor + t * vy * 0.4]));
@@ -1048,10 +1130,13 @@ export class VivantEngine {
 		const haze = [0.34, 0.62];
 		let plane = 0;
 		for (const o of this.#things) {
-			while (plane < haze.length && o.z >= haze[plane]) this.#haze(sky[1], 0.13 + veil * 0.12, plane++);
+			while (plane < haze.length && o.z >= haze[plane]) this.#haze(sky[1], (this.#backdrop.naturalWidth ? 0.075 : 0.13) + veil * 0.12, plane++);
 			if (o.resident === this.#selected && !o.leaving) this.#halo(o);
-			if (o.look.group === 'plante' || o.look.group === 'corail') this.#drawRooted(o);
-			else if (o.look.group === 'invertebre') this.#drawCrawler(o);
+			if (o.look.group === 'plante' || o.look.group === 'corail') {
+				this.#drawRooted(o);
+				// La fluorescence reste derrière les poissons du premier plan.
+				if (o.look.group === 'corail' && light < 0.99) this.#drawRooted(o, 1 - light);
+			} else if (o.look.group === 'invertebre') this.#drawCrawler(o);
 			else this.#drawFish(o);
 		}
 
@@ -1100,7 +1185,7 @@ export class VivantEngine {
 
 		// Surface, puis nuit.
 		const shimmer = ctx.createLinearGradient(0, top, 0, top + 54);
-		shimmer.addColorStop(0, `rgb(255 255 255 / ${0.1 + 0.42 * light})`);
+		shimmer.addColorStop(0, `rgb(255 255 255 / ${0.06 + (this.#backdrop.naturalWidth ? 0.11 : 0.42) * light})`);
 		shimmer.addColorStop(1, 'rgb(255 255 255 / 0)');
 		ctx.fillStyle = shimmer;
 		ctx.fillRect(0, top, W, 54);
@@ -1108,29 +1193,19 @@ export class VivantEngine {
 			const night = 1 - light;
 			ctx.save();
 			ctx.globalCompositeOperation = 'multiply';
-			ctx.globalAlpha = night;
+			ctx.globalAlpha = night * (this.#backdrop.naturalWidth ? 0.88 : 1);
 			const g = ctx.createLinearGradient(0, top, 0, H);
 			g.addColorStop(0, '#4a6cae');
 			g.addColorStop(1, '#16244f');
 			ctx.fillStyle = g;
 			ctx.fillRect(0, 0, W, H);
 			ctx.restore();
-			// Lune sur l'eau, et coraux qui fluorescent sous le bleu.
+			// Lune sur l'eau.
 			const moon = ctx.createRadialGradient(W * 0.72, top, 0, W * 0.72, top, W * 0.7);
 			moon.addColorStop(0, `rgb(170 205 255 / ${0.34 * night})`);
 			moon.addColorStop(1, 'rgb(120 170 255 / 0)');
 			ctx.fillStyle = moon;
 			ctx.fillRect(0, top, W, H - top);
-			ctx.save();
-			ctx.globalCompositeOperation = 'screen';
-			for (const o of this.#things) {
-				if (o.look.group !== 'corail') continue;
-				const show = o.show;
-				o.show = show * night * 0.75;
-				this.#drawRooted({ ...o, scale: o.scale * ((0.6 + 0.4 * show) / (0.6 + 0.4 * o.show)) }, true);
-				o.show = show;
-			}
-			ctx.restore();
 		}
 
 		if (algae > 0.01 && this.#glass) {

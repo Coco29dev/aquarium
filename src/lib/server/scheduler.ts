@@ -34,6 +34,7 @@ export async function sendDailyReminder(now = new Date()): Promise<boolean> {
 	const due = dueTasks(snapshot.tasks.filter((t) => inScope(t.aquariumId)), now);
 	const allAlerts = collectTankAlerts(
 		{
+			aquariums: snapshot.aquariums,
 			parameters: snapshot.parameters.filter((p) => inScope(p.aquariumId)),
 			measurements: snapshot.measurements.filter((m) => inScope(m.aquariumId)),
 			tasks: snapshot.tasks,

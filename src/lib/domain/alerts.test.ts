@@ -38,11 +38,13 @@ describe('dérive et changement d’eau', () => {
 });
 
 describe('alertes pendant le cyclage', () => {
+	const cycling = [{ id: 1, stage: 'cyclage' as const }];
+	const running = [{ id: 1, stage: 'actif' as const }];
 	const params = [param(1, 'nh3', 0, 0.05, null), param(2, 'no2', 0, 0.1, null), param(3, 'ph', 6.5, 7.8, null)];
 	const measurements = [m(1, 1, 0), m(2, 0, 0), m(3, 9, 0)];
 
 	it('ne signale pas l’ammoniac attendu, mais garde les autres paramètres', () => {
-		const alerts = collectTankAlerts({ parameters: params, measurements, tasks: [] }, NOW);
+		const alerts = collectTankAlerts({ aquariums: cycling, parameters: params, measurements, tasks: [] }, NOW);
 		expect(alerts.map((a) => a.parameterId)).toEqual([3]);
 	});
 	it('signale un pic d’ammoniac dans un bac qui a déjà cyclé', () => {
@@ -53,8 +55,18 @@ describe('alertes pendant le cyclage', () => {
 			m(1, 0, 5), m(2, 0, 5), m(4, 10, 5),
 			m(1, 1, 0), m(2, 0, 0), m(4, 10, 0), m(3, 7, 0)
 		];
-		const alerts = collectTankAlerts({ parameters: all, measurements: history, tasks: [] }, NOW);
+		const alerts = collectTankAlerts({ aquariums: cycling, parameters: all, measurements: history, tasks: [] }, NOW);
 		expect(alerts.map((a) => a.parameterId)).toContain(1);
+	});
+	// Bac mûr saisi dans l'appli sans passé d'ammoniaque : que des zéros, puis un poisson mort.
+	const spike = [m(1, 0, 60), m(2, 0, 60), m(1, 0, 30), m(2, 0, 30), m(1, 2, 0), m(2, 0, 0)];
+	it('signale un pic d’ammoniac dans un bac actif qui n’a que des zéros au passé', () => {
+		const alerts = collectTankAlerts({ aquariums: running, parameters: params, measurements: spike, tasks: [] }, NOW);
+		expect(alerts.map((a) => a.parameterId)).toEqual([1]);
+	});
+	it('signale aussi la toute première mesure d’un bac actif si elle est mauvaise', () => {
+		const alerts = collectTankAlerts({ aquariums: running, parameters: params, measurements: [m(1, 2, 0), m(2, 1, 0)], tasks: [] }, NOW);
+		expect(alerts.map((a) => a.parameterId)).toEqual([1, 2]);
 	});
 });
 

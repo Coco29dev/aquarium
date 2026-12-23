@@ -399,7 +399,7 @@ export function buildContext(input: ContextInput): string {
 		}
 	}
 
-	const alerts = collectTankAlerts({ parameters, measurements, tasks, completions, events }, now);
+	const alerts = collectTankAlerts({ aquariums: [aquarium], parameters, measurements, tasks, completions, events }, now);
 	if (alerts.length) lines.push(`Alertes : ${alerts.map((a) => a.message).join(' ; ')}.`);
 	const cycling = cyclingForAquarium(parameters, measurements);
 	if (cycling && cycling.stage !== 'aucune_mesure' && aquarium.stage !== 'actif') lines.push(`Cyclage : ${cycling.title}. ${cycling.advice}`);

@@ -129,3 +129,20 @@ describe('weeklyReport', () => {
 		expect(weeklyReport(calm, NOW).summary).toContain('tout est dans la plage');
 	});
 });
+
+describe('bilan d’un bac en cyclage', () => {
+	const cycling = view({
+		aquariums: [aquarium(1, 'Récif', 'cyclage')],
+		parameters: [param(1, 1, 'nh3', 'Ammoniac', 'mg/L', 0, 0.05, 2), param(2, 1, 'no2', 'Nitrites', 'mg/L', 0, 0.1, 2), param(3, 1, 'ph', 'pH', '', 6, 8, 1)],
+		measurements: [m(1, 1, 0.8, 0), m(2, 1, 2, 0), m(3, 1, 9, 0)],
+		tasks: [],
+		completions: [],
+		events: []
+	});
+
+	it('ne compte pas l’ammoniac et les nitrites attendus, comme l’accueil', () => {
+		const r = weeklyReport(cycling, NOW);
+		expect(r.outOfRange.map((o) => o.parameterName)).toEqual(['pH']);
+		expect(r.summary).toContain('1 valeur hors plage');
+	});
+});

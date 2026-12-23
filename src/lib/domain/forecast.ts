@@ -1,7 +1,7 @@
 import { DAY_MS } from './dates';
-import { cyclingForAquarium, hasCycled } from './cycling';
+import { cyclingTankIds } from './cycling';
 import { driftThreshold, lastWaterChanges, slopePerDay } from './drift';
-import type { AquariumEvent, Completion, Measurement, Parameter, Task } from '../types';
+import type { Aquarium, AquariumEvent, Completion, Measurement, Parameter, Task } from '../types';
 
 /** Valeur encore dans la plage, mais qui devrait en sortir bientôt au rythme actuel. */
 export interface Forecast {
@@ -73,17 +73,11 @@ export function forecastParameter(
 
 /** Prévisions de tous les paramètres, la plus proche d'abord. Mêmes exclusions que les alertes. */
 export function collectForecasts(
-	data: { parameters: Parameter[]; measurements: Measurement[]; tasks: Task[]; completions?: Completion[]; events?: AquariumEvent[] },
+	data: { aquariums: Pick<Aquarium, 'id' | 'stage'>[]; parameters: Parameter[]; measurements: Measurement[]; tasks: Task[]; completions?: Completion[]; events?: AquariumEvent[] },
 	now = Date.now()
 ): Forecast[] {
 	const changes = lastWaterChanges(data.tasks, data.completions ?? [], data.events ?? []);
-	const cycling = new Set<number>();
-	for (const aquariumId of new Set(data.parameters.map((p) => p.aquariumId))) {
-		const parameters = data.parameters.filter((p) => p.aquariumId === aquariumId);
-		const measurements = data.measurements.filter((m) => m.aquariumId === aquariumId);
-		const status = cyclingForAquarium(parameters, measurements);
-		if (status && status.stage !== 'pret' && status.stage !== 'aucune_mesure' && !hasCycled(parameters, measurements)) cycling.add(aquariumId);
-	}
+	const cycling = cyclingTankIds(data.aquariums, data.parameters, data.measurements);
 	const byParameter = new Map<number, Measurement[]>();
 	for (const m of data.measurements) {
 		const list = byParameter.get(m.parameterId);

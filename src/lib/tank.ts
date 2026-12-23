@@ -1,5 +1,5 @@
 import { collectTankAlerts, type DriftAlert } from '$lib/domain/drift';
-import { cyclingForAquarium, hasCycled, type CyclingStatus } from '$lib/domain/cycling';
+import { cyclingForAquarium, isCycling, type CyclingStatus } from '$lib/domain/cycling';
 import { dueTasks } from '$lib/domain/tasks';
 import { dayInParis } from '$lib/domain/dates';
 import { daysSinceEvent } from '$lib/domain/events';
@@ -37,18 +37,9 @@ export function tankHealth(view: Snapshot, aquarium: Aquarium, now = Date.now())
 	const alerts = collectTankAlerts({ ...view, parameters, measurements }, now);
 	const due = dueTasks(view.tasks.filter((t) => t.aquariumId === aquarium.id), now);
 	const status = cyclingForAquarium(parameters, measurements);
-	// Un bac qui a déjà cyclé et qui revoit de l'ammoniaque est en alerte, pas en cyclage.
-	// Un bac déclaré « actif » dont toutes les mesures sont à zéro n'est pas en cyclage : il tourne déjà, simplement
-	// sans historique d'ammoniaque. Le coach ne s'y invite que si de l'ammoniaque ou des nitrites sont bien mesurés.
-	const declaredCycling = stageOf(aquarium) === 'cyclage';
-	const coach =
-		status &&
-		status.stage !== 'pret' &&
-		status.stage !== 'aucune_mesure' &&
-		(declaredCycling || status.stage !== 'finalisation') &&
-		!hasCycled(parameters, measurements)
-			? status
-			: null;
+	// Seul un bac déclaré « en cyclage » reçoit le coach : ailleurs, de l'ammoniaque est une alerte.
+	const cycling = isCycling(aquarium, parameters, measurements);
+	const coach = cycling && status && status.stage !== 'pret' && status.stage !== 'aucune_mesure' ? status : null;
 	// Le journal d'événements (changements d'eau cochés ou saisis à la main) prime ; repli sur les réalisations de tâches.
 	const waterDays =
 		daysSinceEvent(view.events ?? [], aquarium.id, 'changement_eau', now) ??
@@ -60,7 +51,7 @@ export function tankHealth(view: Snapshot, aquarium: Aquarium, now = Date.now())
 	let label = 'Tout est dans la plage';
 	if (stageOf(aquarium) === 'cyclage' && status?.ready) {
 		label = 'Cyclage terminé';
-	} else if (coach || stageOf(aquarium) === 'cyclage') {
+	} else if (cycling) {
 		level = 'cycle';
 		label = 'En cyclage';
 	} else if (outOfRange) {

@@ -43,7 +43,7 @@
 	const ROOTS = ['/', '/aquariums', '/encyclopedie', '/reglages'];
 	/** Écrans présentés en feuille plein écran : pas de barre d'onglets, entrée par le bas. */
 	const isModal = (path: string) =>
-		path.startsWith('/mesurer') || path === '/aquariums/nouveau' || path.startsWith('/bienvenue') || path.startsWith('/assistant');
+		path.startsWith('/mesurer') || path === '/aquariums/nouveau' || path.startsWith('/bienvenue') || path.startsWith('/assistant') || /^\/aquariums\/\d+\/vivant/.test(path);
 	const depth = (path: string) => path.split('/').filter(Boolean).length;
 
 	const tabs: { href: string; label: string; icon: IconName; tour: string }[] = [

@@ -320,3 +320,63 @@ test('assistant : conversations retrouvées, renommées et supprimées avec leur
 		await db.end();
 	}
 });
+
+test('aquarium vivant : la carte ouvre la scène, l’eau s’explique, la frise remonte le temps, un repas ne se note que sur demande', async ({ page }) => {
+	await login(page);
+	const headers = { origin: 'http://localhost:5188' };
+	const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL ?? 'postgres:///aquarium_e2e' });
+	await db.connect();
+	try {
+		const created = await page.request.post('/api/aquariums', {
+			headers,
+			data: {
+				name: 'Bac vivant', waterType: 'douce', volumeL: 100, startedOn: day(-90), stage: 'actif', tasks: [], projectItems: [], lastWaterChangeOn: day(-3),
+				measurements: [{ parameterKey: 'no3', value: 90, measuredAt: new Date(Date.now() - 3_600_000).toISOString() }],
+				inhabitants: [
+					{ kind: 'faune', species: 'Néon bleu', quantity: 8, arrivedOn: day(-30) },
+					{ kind: 'flore', species: 'Anubias', quantity: 1, arrivedOn: day(-80) }
+				]
+			}
+		});
+		expect(created.ok()).toBe(true);
+		const { id } = await created.json();
+		const meals = async () => (await db.query('SELECT count(*)::int AS n FROM feedings WHERE aquarium_id = $1', [id])).rows[0].n;
+
+		await page.goto(`/aquariums/${id}`);
+		await page.getByRole('link', { name: /l’aquarium vivant/ }).click();
+		await page.waitForURL('**/vivant');
+		await expect(page.getByRole('heading', { name: 'Bac vivant' })).toBeVisible();
+		await expect(page.getByRole('img', { name: /Aquarium vivant de Bac vivant : .*8 Néon bleu/ })).toBeVisible();
+		// Une image a bien été peinte (canevas ni vide ni transparent).
+		await expect.poll(() => page.evaluate(() => {
+			const c = document.querySelector('canvas')!;
+			return c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3];
+		})).toBe(255);
+
+		// L'eau verte s'explique par la mesure.
+		await page.getByRole('button', { name: 'L’eau', exact: true }).click();
+		await expect(page.getByRole('dialog', { name: 'Lire l’eau' })).toContainText('Nitrates à 90 mg/L');
+		await page.getByRole('dialog', { name: 'Lire l’eau' }).getByRole('button', { name: 'Fermer' }).first().click();
+		await expect(page.getByRole('dialog', { name: 'Lire l’eau' })).toHaveCount(0);
+
+		// Nourrir pour le plaisir n'enregistre rien ; le vrai repas demande un second geste.
+		await page.getByRole('button', { name: 'Nourrir' }).click();
+		const note = page.getByRole('button', { name: 'Noter ce repas pour de vrai' });
+		await expect(note).toBeVisible();
+		expect(await meals()).toBe(0);
+		await note.click();
+		await expect.poll(meals).toBe(1);
+
+		// Quarante jours plus tôt, les néons n'étaient pas là.
+		const story = page.getByRole('slider', { name: 'Remonter le temps' });
+		await story.fill('50');
+		await expect(page.getByRole('button', { name: '0 habitant' })).toBeVisible();
+		await page.getByRole('button', { name: 'Aujourd’hui' }).click();
+		await expect(page.getByRole('button', { name: '8 habitants' })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Fermer l’aquarium vivant' }).click();
+		await page.waitForURL(new RegExp(`/aquariums/${id}$`));
+	} finally {
+		await db.end();
+	}
+});

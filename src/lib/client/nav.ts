@@ -49,7 +49,7 @@ export function screenLabel(screen: string): string {
 	if (tank) {
 		const sub = tank[1];
 		if (!sub) return 'Bac';
-		return { '/inventaire': 'Vivants', '/taches': 'Tâches', '/journal': 'Journal', '/peuplement': 'Peuplement', '/projet': 'Projet' }[sub] ?? 'Bac';
+		return { '/inventaire': 'Vivants', '/taches': 'Tâches', '/journal': 'Journal', '/peuplement': 'Peuplement', '/projet': 'Projet', '/vivant': 'Aquarium vivant' }[sub] ?? 'Bac';
 	}
 	if (path.startsWith('/encyclopedie/')) return 'Guide';
 	return 'Retour';

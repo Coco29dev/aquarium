@@ -38,7 +38,7 @@ export default defineConfig({
 				]
 			},
 			injectManifest: {
-				globPatterns: ['client/**/*.{js,css,ico,png,svg,webmanifest,woff2}'],
+				globPatterns: ['client/**/*.{js,css,ico,png,svg,webmanifest,woff2}', 'client/vivant/*.webp'],
 				globIgnores: ['**/splash/**']
 			},
 			kit: {

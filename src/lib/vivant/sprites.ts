@@ -1124,6 +1124,24 @@ function paintPlant(ctx: Ctx, look: Look, random: Rng, ratio: number) {
 
 // --- Fabrique ----------------------------------------------------------------------------------------
 
+/** Les images sont détourées au plus près. La longueur du poisson ou la hauteur
+ * de la plante reste celle du moteur, quelle que soit la résolution du fichier. */
+export function imageSprite(image: HTMLImageElement, look: Look, size: number, dpr: number, index: number): Sprite {
+	const plant = look.group === 'plante';
+	const ratio = image.naturalWidth / image.naturalHeight;
+	const w = plant ? size * ratio : size;
+	const h = plant ? size : size / ratio;
+	const { canvas, ctx } = makeCanvas(w, h, dpr);
+	ctx.imageSmoothingQuality = 'high';
+	// Alterner le port des touffes sans déplacer le pied.
+	if (plant && index % 2) {
+		ctx.translate(w, 0);
+		ctx.scale(-1, 1);
+	}
+	ctx.drawImage(image, 0, 0, w, h);
+	return { canvas, w, h, ax: w / 2, ay: h * (plant ? 0.96 : 0.5) };
+}
+
 /** `size` : longueur d'un animal, largeur d'un corail, hauteur d'une plante, en px d'écran. */
 export function makeSprite(look: Look, size: number, dpr: number, seed = 1): Sprite {
 	const random = rng(seed);

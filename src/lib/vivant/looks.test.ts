@@ -33,6 +33,38 @@ describe('formes', () => {
 	});
 });
 
+describe('images des habitants', () => {
+	it('associe chaque fichier à une fiche et à son nom usuel', () => {
+		const paths = rows.flatMap((r) => {
+			const texture = lookOf(input(r)).texture;
+			if (!texture) return [];
+			expect(lookOf({ name: r.fr ?? r.s, flora: r.k === 'plante' }).texture, r.s).toBe(texture);
+			return [texture];
+		});
+		expect(paths.sort()).toEqual(readdirSync('static/vivant').filter((f) => f.endsWith('.webp')).map((f) => '/vivant/' + f).sort());
+	});
+
+	it.each([
+		['Apistogramma honglois', 'Apistogramma hongsloi', false],
+		['TETRA AMANDE', 'Hyphessobrycon amandae', false],
+		['Ancistrus', 'Ancistrus cirrhosus', false],
+		['Pléco (Hypancistrus zebra)', 'Hypancistrus zebra', false],
+		['Mousse de Java', 'Vesicularia dubyana', true],
+		['anubia', 'Anubias barteri', true],
+		['valisnérie spiralea', 'Vallisneria spiralis', true]
+	] as const)('reconnaît %s sans fiche', (name, latin, flora) => {
+		const look = lookOf({ name, flora });
+		expect(look.texture).toBe('/vivant/' + latin.toLowerCase().replace(' ', '-') + '.webp');
+		expect(look.form).toBe(formOf({ name: latin, flora }));
+	});
+
+	it('respecte la fiche et ne confond pas deux espèces du même genre', () => {
+		expect(lookOf({ name: 'Ancistrus', flora: false, scientificName: 'Ancistrus triradiatus' }).texture).toBeUndefined();
+		expect(lookOf({ name: 'Vallisneria americana', flora: true }).texture).toBeUndefined();
+		expect(lookOf({ name: 'Inconnu', flora: false }).texture).toBeUndefined();
+	});
+});
+
 describe('couleurs', () => {
 	it('toutes sont des #rrggbb exploitables', () => {
 		for (const r of rows) {

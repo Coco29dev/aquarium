@@ -2,8 +2,8 @@
 // fois, puis à chaque image la lumière, les plantes qui ondulent, les animaux qui nagent et l'état de l'eau.
 // Le moteur ne connaît ni l'appli ni ses données : on lui donne des habitants, une eau, une heure.
 
-import { behaviourOf, formOf, isNocturnal, isSalt, lookOf, screenLength, sizeCm, type Behaviour, type Look, type SpeciesInput } from './looks';
-import { alpha, makeCanvas, makeSprite, PLANT_SIZE, rng, swimStyle, type Rng, type Sprite } from './sprites';
+import { behaviourOf, isNocturnal, isSalt, lookOf, screenLength, sizeCm, type Behaviour, type Look, type SpeciesInput } from './looks';
+import { alpha, imageSprite, makeCanvas, makeSprite, PLANT_SIZE, rng, swimStyle, type Rng, type Sprite } from './sprites';
 import type { WaterType, Zone } from '$lib/types';
 
 export interface SceneResident {
@@ -538,7 +538,8 @@ export class VivantEngine {
 		const counts = new Map<number, number>();
 		let total = 0;
 		for (const r of this.#residents) {
-			const fixed = lookOf(r.input).group === 'plante' || lookOf(r.input).group === 'corail';
+			const { group } = lookOf(r.input);
+			const fixed = group === 'plante' || group === 'corail';
 			const n = Math.min(r.quantity, fixed ? 5 : MAX_PER_SPECIES);
 			counts.set(r.id, n);
 			total += fixed ? 0 : n;
@@ -548,19 +549,21 @@ export class VivantEngine {
 		let slot = 0;
 		let coralSlot = 0;
 		for (const r of [...this.#residents].sort((a, b) => a.id - b.id)) {
-			const form = formOf(r.input);
 			const look = lookOf(r.input);
+			const form = look.form;
 			const fixed = look.group === 'plante' || look.group === 'corail';
 			const n = fixed ? counts.get(r.id)! : Math.max(1, Math.round(counts.get(r.id)! * share));
+			// Invalider tout le banc une seule fois, avant de lancer les nouveaux chargements.
+			if (this.#things.some((t) => t.resident === r.id && t.sig !== sigOf(r))) {
+				this.#things = this.#things.filter((t) => t.resident !== r.id);
+				for (let k = 0; k < MAX_PER_SPECIES; k++) this.#sprites.delete(`${r.id}:${k}`);
+			}
 			for (let i = 0; i < n; i++) {
 				const key = `${r.id}:${i}`;
 				wanted.add(key);
 				const existing = this.#things.find((t) => t.key === key);
 				const mySlot = look.group === 'plante' ? slot++ : look.group === 'corail' ? coralSlot++ : 0;
-				if (existing && existing.sig !== sigOf(r)) {
-					this.#things = this.#things.filter((t) => t !== existing);
-					for (let k = 0; k < MAX_PER_SPECIES; k++) this.#sprites.delete(`${r.id}:${k}`);
-				} else if (existing) {
+				if (existing) {
 					existing.leaving = false;
 					existing.scale = r.growth;
 					continue;
@@ -586,11 +589,29 @@ export class VivantEngine {
 			len = full;
 		} else if (look.group === 'corail') len = full = clamp(screenLength(cm, this.#w) * 1.05, 44, this.#w * 0.3) * this.#sizeScale;
 		else if (look.group === 'invertebre') len = full = clamp(len * 0.92, 20 * this.#sizeScale, this.#w * 0.2);
-		const spriteKey = `${r.id}:${look.group === 'poisson' ? index % 3 : index}`;
+		const variant = look.group === 'poisson' ? (look.texture ? 0 : index % 3) : index;
+		const spriteKey = `${r.id}:${variant}`;
 		let sprite = this.#sprites.get(spriteKey);
 		if (!sprite) {
-			sprite = makeSprite(look, full, this.#dpr * (look.group === 'poisson' ? 1.15 : 1), r.id * 7 + (index % 3));
+			const dpr = this.#dpr * (look.group === 'poisson' ? 1.15 : 1);
+			sprite = makeSprite(look, full, dpr, r.id * 7 + (index % 3));
 			this.#sprites.set(spriteKey, sprite);
+			if (look.texture) {
+				// Le dessin reste visible pendant le chargement ou en cas d'échec.
+				// Mettre à jour le sprite partagé sans recréer le banc ni interrompre sa nage.
+				const target = sprite;
+				const image = new Image();
+				image.onload = () => {
+					if (this.#sprites.get(spriteKey) !== target) return;
+					Object.assign(target, imageSprite(image, look, full, dpr, index));
+					// En pause, aucune étape de nage ne repositionnera les poissons posés.
+					for (const t of this.#things) {
+						if (t.sprite === target && (t.mode === 'fond' || t.mode === 'colle') && !t.speed) t.y = this.#rest(t);
+					}
+					if (!this.running) this.still();
+				};
+				image.src = look.texture;
+			}
 		}
 
 		let z = 0.2 + random() * 0.75;
@@ -650,7 +671,7 @@ export class VivantEngine {
 	}
 
 	/** Hauteur d'un poisson posé au fond. */
-	#rest = (t: Thing) => this.#floorY(t.z) - (t.sprite.h - t.sprite.ay) * this.#depth(t.z) * 0.62;
+	#rest = (t: Thing) => this.#floorY(t.z) - (t.sprite.h - t.sprite.ay) * this.#depth(t.z) * (t.look.texture ? 1 : 0.62);
 
 	#school(t: Thing): School {
 		let s = this.#schools.get(t.resident);

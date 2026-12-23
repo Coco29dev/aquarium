@@ -19,6 +19,7 @@ export type Behaviour = 'nage' | 'banc' | 'fond' | 'colle' | 'rampe' | 'plane' |
 export interface Look {
 	group: 'poisson' | 'invertebre' | 'corail' | 'plante';
 	form: Form;
+	texture?: string;
 	/** Couleurs : dos, flanc, ventre, nageoires (ou tissu, pointe, base, accent pour le reste). */
 	back: string;
 	side: string;
@@ -146,13 +147,49 @@ const KEYWORDS: [RegExp, Form][] = [
 
 export const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, ' ');
 
+// Une image par espèce précise. Les noms usuels ne servent qu'aux saisies sans fiche.
+const TEXTURES = new Map<string, string[]>([
+	['Apistogramma hongsloi', ['Apistogramma de Hongslo', 'Apistogramma honglois']],
+	['Hyphessobrycon amandae', ['Tétra ember', 'Tétra amande', 'Tétra amandae']],
+	['Ancistrus cirrhosus', ['Ancistrus']],
+	['Hypancistrus zebra', ['Pléco zèbre', 'L046']],
+	['Pterophyllum scalare', ['Scalaire']],
+	['Betta splendens', ['Combattant']],
+	['Trichogaster lalius', ['Gourami nain']],
+	['Corydoras panda', []],
+	['Paracheirodon innesi', ['Néon bleu']],
+	['Poecilia reticulata', ['Guppy']],
+	['Paracanthurus hepatus', ['Chirurgien bleu royal']],
+	['Zebrasoma flavescens', ['Chirurgien jaune']],
+	['Amphiprion ocellaris', ['Poisson-clown ocellé', 'Poisson-clown ocellaris']],
+	['Chromis viridis', ['Chromis vert']],
+	['Pseudanthias squamipinnis', ['Anthias à écailles']],
+	['Synchiropus splendidus', ['Poisson mandarin']],
+	['Vesicularia dubyana', ['Mousse de Java']],
+	['Anubias barteri', ['Anubia', 'Anubias']],
+	['Vallisneria spiralis', ['Vallisnérie spiralée', 'Valisnérie spiralée', 'Valisnérie spiralea']]
+]);
+const aliases = new Map<string, string>();
+const textures = new Map<string, string>();
+for (const [latin, names] of TEXTURES) {
+	const key = latin.toLowerCase();
+	textures.set(key, `/vivant/${key.replace(' ', '-')}.webp`);
+	for (const name of names) aliases.set(plain(name), latin);
+}
+
 /** Nom latin d'un habitant : celui de la fiche, sinon celui écrit entre parenthèses ou saisi tel quel. */
 export function latinOf(input: SpeciesInput): string | null {
 	if (input.scientificName) return input.scientificName;
 	const inside = /\(([^()]+)\)\s*$/.exec(input.name)?.[1];
 	for (const text of [inside, input.name]) {
-		const genus = text?.trim().split(/\s+/)[0]?.toLowerCase();
-		if (genus && FORM_BY_GENUS.has(genus)) return text!.trim();
+		if (!text) continue;
+		const name = text.trim().replace(/\s+/g, ' ');
+		const alias = aliases.get(plain(name));
+		if (alias) {
+			const form = FORM_BY_GENUS.get(alias.split(' ')[0].toLowerCase())!;
+			if ((groupOf(form) === 'plante') === input.flora) return alias;
+		}
+		if (FORM_BY_GENUS.has(name.split(' ')[0].toLowerCase())) return name;
 	}
 	return null;
 }
@@ -421,14 +458,15 @@ export function lookOf(input: SpeciesInput): Look {
 	const form = formOf(input);
 	const latin = latinOf(input)?.toLowerCase().split(/\s+/) ?? [];
 	const base = BASE[form]!;
-	const livery = LIVERIES[latin.slice(0, 2).join(' ')] ?? LIVERIES[latin[0] ?? ''];
+	const species = latin.slice(0, 2).join(' ');
+	const livery = LIVERIES[species] ?? LIVERIES[latin[0] ?? ''];
 	const patch: Patch = livery ? { ...livery } : groupOf(form) === 'plante' ? {} : describedPatch(form, `${input.name}. ${input.description ?? ''}`);
 	if (groupOf(form) === 'corail' && !patch.side) {
 		const [back, side, belly] = CORAL_TINTS[hash(latin.join(' ') || input.name) % CORAL_TINTS.length];
 		Object.assign(patch, { back, side, belly });
 	}
 	const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-	return { group: groupOf(form), form, back: base[0], side: base[1], belly: base[2], fin: base[3], accent: base[4], ...DEFAULTS, ...clean } as Look;
+	return { group: groupOf(form), form, texture: textures.get(species), back: base[0], side: base[1], belly: base[2], fin: base[3], accent: base[4], ...DEFAULTS, ...clean } as Look;
 }
 
 // --- Comportement ----------------------------------------------------------------------------------
